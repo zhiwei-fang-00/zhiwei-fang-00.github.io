@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <title>在 PC 上使用 VPS 里的 Codex 对话 | Zhiwei Fang</title>
+  <meta name="description" content="用 SSH 隧道从 PC 连接 VPS 上的 Codex，并验证客户端退出后任务仍能推进。">
+
+  <!-- Fonts and Icons -->
+  <link rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700|Roboto+Slab:100,300,400,500,700|Material+Icons" />
+
+  <!-- CSS Files -->
+  <link rel="stylesheet" href="/assets/css/all.min.css">
+  <link rel="stylesheet" href="/assets/css/academicons.min.css">
+  <link rel="stylesheet" href="/assets/css/main.css">
+  <link rel="canonical" href="/blogs/research/codex-remote-vps/">
+
+  <!-- Scripts -->
+  <script async src="https://badge.dimensions.ai/badge.js" charset="utf-8"></script>
+</head>
+<body>
+  <!-- Header -->
+  <nav id="navbar" class="navbar fixed-top navbar-expand-md grey lighten-5 z-depth-1 navbar-light">
+    <div class="container-fluid p-0">
+
+        <a class="navbar-brand title font-weight-lighter" href="/"><span class="font-weight-bold">Zhiwei</span> Fang</a>
+
+      <button class="navbar-toggler ml-auto" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse text-right" id="navbarNav">
+        <ul class="navbar-nav ml-auto flex-nowrap">
+          <li class="nav-item ">
+            <a class="nav-link" href="/">
+              about
+
+            </a>
+          </li>
+
+
+
+
+              <li class="nav-item ">
+                  <a class="nav-link" href="/cv/">
+                    cv
+
+                  </a>
+              </li>
+
+
+
+
+
+              <li class="nav-item ">
+                  <a class="nav-link" href="/projects/">
+                    projects
+
+
+                  </a>
+              </li>
+
+
+
+              <li class="nav-item ">
+                  <a class="nav-link" href="/publications/">
+                    publications
+
+                  </a>
+              </li>
+
+
+
+              <li class="nav-item ">
+                  <a class="nav-link" href="/teaching/">
+                    teaching
+
+                  </a>
+              </li>
+
+              <li class="nav-item navbar-active font-weight-bold">
+                  <a class="nav-link" href="/blogs/">
+                    blogs
+                      <span class="sr-only">(current)</span>
+                  </a>
+              </li>
+
+
+
+
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Scrolling Progress Bar -->
+  <progress id="progress" value="0">
+    <div class="progress-container">
+      <span class="progress-bar"></span>
+    </div>
+  </progress>
+
+  <main class="content">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb p-0 text-lowercase">
+        <li class="breadcrumb-item"><a href="/">home</a></li>
+        <li class="breadcrumb-item"><a href="/blogs/">blogs</a></li>
+        <li class="breadcrumb-item"><a href="/blogs/research/">research</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Codex</li>
+      </ol>
+    </nav>
+    <article>
+      <h1>在 PC 上使用 VPS 里的 Codex 对话</h1>
+      <p><time datetime="2026-12-08">2026-12-08</time></p>
+      <p>我用 VPS 上的 Codex 通过 SSH 操作实验室的 GPU 服务器。以前要先从 PC 登录 VPS，再打开 Codex；编辑提示词、滚屏和切换 side 对话都要等远端终端刷新。现在我把终端界面放到 PC，通过 SSH 隧道连到 VPS 上的 Codex 服务。换一台 PC 连回同一服务，就能继续原来的对话。</p>
+
+      <h2>在 VPS 启动服务，从 PC 接回对话</h2>
+      <p>我核对命令时用的是 Codex CLI 0.174.0。PC 和 VPS 都需要安装支持这些参数的版本。在 VPS 上，用平常保存 Codex 对话、连接 GPU 服务器的那个用户启动服务。<code>tmux</code> 让进程在 SSH 登出后继续运行，服务只监听 VPS 的回环地址。</p>
+      <pre><code>tmux new-session -d -s codex-server 'codex app-server --listen ws://127.0.0.1:4500'</code></pre>
+      <p>在 PC 的一个终端建隧道，把 <code>my-vps</code> 换成平常 SSH 登录 VPS 使用的主机别名或 <code>用户@主机</code>。命令里的两个 <code>127.0.0.1:4500</code> 分别指 PC 和 VPS；VPS 的公网只需能访问已有的 SSH 端口。</p>
+      <pre><code>ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:4500:127.0.0.1:4500 my-vps</code></pre>
+      <p>保持隧道运行，在 PC 的另一终端打开会话列表。Windows PowerShell 和 Ubuntu 的 Codex 命令相同。</p>
+      <pre><code>codex resume --remote ws://127.0.0.1:4500 --all</code></pre>
+      <p>选中 VPS 上已有的一条对话就能继续发消息。想开新对话，可运行 <code>codex --remote ws://127.0.0.1:4500</code>。如果旧对话提示 <code>This conversation is open in another app</code>，等原窗口中的任务结束，关闭那边的对话，再回到 PC 按 <kbd>R</kbd> 重试。一般性的只读提示本身不足以判断原因。</p>
+
+      <h2>验证关闭 PC 客户端后，VPS 上的 Codex 还能再调用一次工具</h2>
+      <p>这次实验要观察 Codex 在客户端退出后能否发起下一次工具调用。为此，我保留了一个普通 SSH 窗口，在 VPS 上创建本次实验专用的空目录。</p>
+      <pre><code>d=$(mktemp -d /tmp/codex-offline.XXXXXX)
+echo "$d"</code></pre>
+      <p>我在 PC 的远程 Codex 对话里发出下面的指令，把每个 <code>目录路径</code> 换成刚打印的绝对路径。</p>
+      <pre><code>请分两次调用终端工具。第一次执行下面这条命令，等待成功退出：
+timeout 300 sh -c 'until test -s 目录路径/go; do sleep 2; done'
+
+成功后，第二次单独调用终端工具执行：
+cp 目录路径/go 目录路径/done
+
+请不要合并命令或预先启动后台脚本。</code></pre>
+      <p>看到第一次调用开始等待后，我关闭了 PC 上的 Codex 客户端。随后才在普通 SSH 窗口运行第一行，给 <code>go</code> 写入一个新生成的 UUID。稍等片刻，在重新打开 Codex 之前运行第二行检查结果。</p>
+      <pre><code>cat /proc/sys/kernel/random/uuid &gt; "$d/go"
+test -f "$d/done" &amp;&amp; cmp -s "$d/go" "$d/done" &amp;&amp; echo '通过'</code></pre>
+      <p><strong>实测输出为「通过」。</strong>客户端关闭前，<code>go</code> 还不存在；重新连接前，<code>done</code> 已包含相同的随机内容。这次实验验证了 PC 客户端退出后，VPS 上的 Codex 仍完成了第二次工具调用。实验期间，VPS 和它的 <code>app-server</code> 一直运行。</p>
+
+      <h2>让 PC 在登录后自动建立隧道</h2>
+      <p>下面是 Windows 和 Ubuntu 的可选自启动配置。前面的断线实验使用手动连接；自动启动可以在下次登录 PC 后，直接用同一条 <code>codex resume</code> 命令收发一条消息来验证。</p>
+      <p>先在每台 PC 的 SSH 配置里给隧道单独起一个名字。Ubuntu 的路径是 <code>~/.ssh/config</code>，Windows 是 <code>%USERPROFILE%\.ssh\config</code>。把示例主机、用户名和 SSH 端口替换为自己的值。使用指定私钥的读者可以沿用原配置的 <code>IdentityFile</code>。</p>
+      <pre><code>Host codex-tunnel
+    HostName vps.example.org
+    User your-user
+    Port 22
+    LocalForward 127.0.0.1:4500 127.0.0.1:4500
+    BatchMode yes
+    ConnectTimeout 10
+    ExitOnForwardFailure yes
+    ServerAliveInterval 20
+    ServerAliveCountMax 3</code></pre>
+      <p>先确认已用普通 SSH 连过该主机，后台登录可以使用密钥或 SSH agent 完成认证。关闭手动隧道后，用 <code>ssh -NT codex-tunnel</code> 测试这个别名；验证成功就关闭测试进程，释放本机的 4500 端口。</p>
+
+      <h3>Windows PowerShell</h3>
+      <p>在 PC 上用平常运行 Codex 的 Windows 账号执行一次下面的命令。计划任务会在当前用户登录时启动；如果 SSH 退出，PowerShell 会等 10 秒再连接。</p>
+      <pre><code>$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$loop = 'while ($true) { ssh.exe -NT codex-tunnel; Start-Sleep -Seconds 10 }'
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($loop))
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName 'Codex VPS Tunnel' -User $user -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName 'Codex VPS Tunnel'</code></pre>
+
+      <h3>Ubuntu</h3>
+      <p>在 PC 上创建 systemd 用户服务。<code>--now</code> 会立即建立隧道，以后登录时自动启动；连接中断后由 systemd 重试。</p>
+      <pre><code>mkdir -p ~/.config/systemd/user
+cat &gt; ~/.config/systemd/user/codex-tunnel.service &lt;&lt;'EOF'
+[Unit]
+Description=SSH tunnel to Codex on VPS
+
+[Service]
+ExecStart=/usr/bin/ssh -NT codex-tunnel
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now codex-tunnel.service</code></pre>
+      <p>可用 <code>systemctl --user status codex-tunnel</code> 查看运行状态。如果连不上，<code>journalctl --user -u codex-tunnel -n 20</code> 会显示最近的 SSH 错误。</p>
+      <p><a href="https://developers.openai.com/codex/cli/reference/">Codex CLI 命令参考</a> · <a href="https://developers.openai.com/codex/app-server/">Codex App Server 文档</a></p>
+    </article>
+  </main>
+  <footer>&copy; Copyright 2026 Zhiwei Fang.</footer>
+  <script src="/assets/js/jquery.min.js"></script>
+  <script src="/assets/js/popper.min.js"></script>
+  <script src="/assets/js/bootstrap.min.js"></script>
+  <script src="/assets/js/common.js"></script>
+</body>
+</html>
